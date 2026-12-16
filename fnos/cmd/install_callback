@@ -1,0 +1,46 @@
+#!/bin/bash
+set -euo pipefail
+
+APP_NAME="${TRIM_APPNAME:-it-toolbox}"
+APP_DIR="${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}"
+DATA_DIR="${TRIM_PKGVAR:-${APP_DIR}/var}"
+ETC_DIR="${TRIM_PKGETC:-${APP_DIR}/etc}"
+RUNTIME_DIR="${APP_DIR}/server/runtime"
+NODE_BIN="${RUNTIME_DIR}/bin/node"
+CONFIG_PATH="${ETC_DIR}/config.json"
+MACHINE="$(uname -m)"
+PLATFORM="$(cat "${APP_DIR}/server/ARCH" 2>/dev/null | tr -d '[:space:]')"
+
+case "${PLATFORM}:${MACHINE}" in
+  x86:x86_64|x86:amd64|arm:aarch64|arm:arm64) ;;
+  *)
+    echo "应用包架构 ${PLATFORM:-unknown} 与设备架构 ${MACHINE} 不一致。" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"
+    exit 1
+    ;;
+esac
+
+[ -x "${NODE_BIN}" ] || { echo "内置 Node.js 26 运行时缺失。" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"; exit 1; }
+export LD_LIBRARY_PATH="${RUNTIME_DIR}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+NODE_VER="$("${NODE_BIN}" --version 2>/dev/null || true)"
+[ "${NODE_VER}" = "v26.15.0" ] || { echo "内置 Node.js 版本异常：${NODE_VER:-无法启动}" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"; exit 1; }
+
+mkdir -p "${DATA_DIR}" "${ETC_DIR}" "${APP_DIR}/www"
+chmod 700 "${DATA_DIR}" "${ETC_DIR}" 2>/dev/null || true
+if [ ! -f "${CONFIG_PATH}" ]; then
+  cat > "${CONFIG_PATH}" <<'JSON'
+{
+  "ai": {
+    "baseUrl": "",
+    "model": "",
+    "apiKey": "",
+    "timeoutSeconds": 60
+  },
+  "allowLanTargets": false
+}
+JSON
+fi
+chmod 600 "${CONFIG_PATH}" 2>/dev/null || true
+if [ "$(id -u)" = "0" ] && [ -n "${TRIM_UID:-}" ] && [ -n "${TRIM_GID:-}" ]; then
+  chown -R "${TRIM_UID}:${TRIM_GID}" "${DATA_DIR}" "${ETC_DIR}" 2>/dev/null || true
+fi
+echo "IT Toolbox runtime ${NODE_VER} ready."

@@ -1,0 +1,91 @@
+name: Build fnOS FPK
+
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign the fpk with repository secrets
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-fpk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, arm]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.0.0
+
+      - name: Setup Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run checks
+        run: pnpm check
+
+      - name: Download fnpack
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fnpack"
+          case "$ARCH" in
+            x86) SUFFIX=amd64 ;;
+            arm) SUFFIX=arm ;;
+          esac
+          curl -fsSL --retry 3 \
+            -o "$RUNNER_TEMP/fnpack/fnpack" \
+            "https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-${SUFFIX}"
+          chmod +x "$RUNNER_TEMP/fnpack/fnpack"
+          "$RUNNER_TEMP/fnpack/fnpack" --help >/dev/null
+
+      - name: Import signing certificate
+        if: inputs.sign
+        env:
+          FNPACK_PRIVATE_KEY: ${{ secrets.FNPACK_PRIVATE_KEY }}
+          FNPACK_CERT: ${{ secrets.FNPACK_CERT }}
+        run: |
+          set -euo pipefail
+          test -n "$FNPACK_PRIVATE_KEY" && test -n "$FNPACK_CERT"
+          printf '%s' "$FNPACK_PRIVATE_KEY" > "$RUNNER_TEMP/developer.key"
+          printf '%s' "$FNPACK_CERT" > "$RUNNER_TEMP/developer.crt"
+          chmod 600 "$RUNNER_TEMP/developer.key"
+          "$RUNNER_TEMP/fnpack/fnpack" cert import -key "$RUNNER_TEMP/developer.key" -crt "$RUNNER_TEMP/developer.crt"
+
+      - name: Build fpk
+        env:
+          FNPACK_BIN: ${{ runner.temp }}/fnpack/fnpack
+          FNPACK_SIGN: ${{ inputs.sign && '1' || '0' }}
+          SKIP_NODE_RUNTIME_EXEC: ${{ matrix.arch == 'arm' && '1' || '0' }}
+        run: node scripts/build-fpk.mjs "${{ matrix.arch }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: it-toolbox-fpk-${{ matrix.arch }}
+          path: |
+            dist-fpk/*.fpk
+            dist-fpk/SHA256SUMS
+          if-no-files-found: error

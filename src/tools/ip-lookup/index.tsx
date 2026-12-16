@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { MapPin, Globe, Clock, Building2, Loader2, Search } from 'lucide-react'
 import { ToolLayout } from '@/components/tool/ToolLayout'
 import { meta } from './meta'
+import { apiUrl } from '@/lib/api'
 import type { IpInfo } from '@toolbox/types/api'
 
 interface IpApiResponse {
@@ -28,7 +29,7 @@ export default function IpLookup() {
     try {
       const controller = new AbortController()
       const timeoutId = setTimeout(() => controller.abort(), 8000)
-      const url = ip ? `/api/ip?ip=${encodeURIComponent(ip)}` : '/api/ip'
+      const url = ip ? apiUrl(`/ip?ip=${encodeURIComponent(ip)}`) : apiUrl('/ip')
       const res = await fetch(url, { signal: controller.signal })
       clearTimeout(timeoutId)
       const json: IpApiResponse = await res.json()

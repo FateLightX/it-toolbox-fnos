@@ -14,22 +14,10 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="IT Toolbox" />
     <title>IT Toolbox</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
-    <link rel="dns-prefetch" href="https://fonts.gstatic.com" />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Geist:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
     <script>
       (function() {
         try {
-          var stored = localStorage.getItem('it-toolbox-store');
-          var themeMode = 'system';
-          if (stored) {
-            var parsed = JSON.parse(stored);
-            if (parsed.state && parsed.state.themeMode) {
-              themeMode = parsed.state.themeMode;
-            }
-          }
+          var themeMode = localStorage.getItem('it-toolbox-theme') || 'system';
           var isDark = themeMode === 'dark' || 
                        (themeMode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           if (isDark) {

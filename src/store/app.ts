@@ -39,6 +39,18 @@ const LIMITS = {
   recentTools: 20,
 }
 
+let scopedUserId = 'local'
+
+function scopedStorageKey(name: string): string {
+  return `${name}:${scopedUserId}`
+}
+
+function getStoredTheme(): ThemeMode {
+  if (typeof localStorage === 'undefined') return 'system'
+  const value = localStorage.getItem('it-toolbox-theme')
+  return value === 'dark' || value === 'light' || value === 'system' ? value : 'system'
+}
+
 interface AppStore {
   favorites: string[]
   toggleFavorite: (id: string) => void
@@ -101,7 +113,7 @@ function createThrottledStorage(wait = 200): StateStorage {
       timer = null
     }
     if (!storage) return
-    for (const [key, value] of pending) storage.setItem(key, value)
+    for (const [key, value] of pending) storage.setItem(scopedStorageKey(key), value)
     pending.clear()
   }
 
@@ -113,7 +125,7 @@ function createThrottledStorage(wait = 200): StateStorage {
   }
 
   return {
-    getItem: (name) => storage?.getItem(name) ?? null,
+    getItem: (name) => storage?.getItem(scopedStorageKey(name)) ?? null,
     setItem: (name, value) => {
       pending.set(name, value)
       if (timer) return
@@ -121,7 +133,7 @@ function createThrottledStorage(wait = 200): StateStorage {
     },
     removeItem: (name) => {
       pending.delete(name)
-      storage?.removeItem(name)
+      storage?.removeItem(scopedStorageKey(name))
     },
   }
 }
@@ -201,13 +213,14 @@ export const useAppStore = create<AppStore>()(
         recentTools: [id, ...s.recentTools.filter(t => t !== id)].slice(0, LIMITS.recentTools),
       })),
 
-      themeMode: 'system',
+      themeMode: getStoredTheme(),
       resolvedTheme: 'dark',
 
       getSystemTheme,
 
       setThemeMode: (mode) => {
         set({ themeMode: mode })
+        if (typeof localStorage !== 'undefined') localStorage.setItem('it-toolbox-theme', mode)
         get().applyTheme()
       },
 
@@ -230,7 +243,6 @@ export const useAppStore = create<AppStore>()(
         favorites: s.favorites,
         history: s.history,
         recentTools: s.recentTools,
-        themeMode: s.themeMode,
       }),
       migrate: (persistedState) => {
         const state = (persistedState ?? {}) as Partial<AppStore>
@@ -270,6 +282,14 @@ export const initThemeListener = () => {
   mediaQuery.addEventListener('change', handleChange)
 
   return () => mediaQuery.removeEventListener('change', handleChange)
+}
+
+export function setScopedUserId(uid: string): void {
+  scopedUserId = uid.replace(/[^a-zA-Z0-9_-]/g, '_') || 'local'
+}
+
+export function resetUserState(): void {
+  useAppStore.setState({ favorites: [], history: {}, recentTools: [] })
 }
 
 export const initTheme = () => {

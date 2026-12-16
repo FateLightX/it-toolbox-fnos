@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { ArrowRightLeft, Loader2, RefreshCw, TrendingUp, AlertCircle } from 'lucide-react'
 import { ToolLayout } from '@/components/tool/ToolLayout'
 import { meta } from './meta'
+import { apiUrl } from '@/lib/api'
 import type { ApiResponse, ExchangeRateInfo } from '@toolbox/types/api'
 
 const POPULAR_CURRENCIES = [
@@ -50,7 +51,7 @@ export default function ExchangeRate() {
     
     try {
       const res = await fetch(
-        `/api/exchange?from=${fromCurrency}&to=${toCurrency}&amount=${amount}`
+        apiUrl(`/exchange?from=${fromCurrency}&to=${toCurrency}&amount=${amount}`)
       )
       const data: ApiResponse<ExchangeRateResponse> = await res.json()
       
@@ -68,7 +69,7 @@ export default function ExchangeRate() {
 
   const fetchRates = useCallback(async () => {
     try {
-      const res = await fetch('/api/exchange/rates?base=USD')
+      const res = await fetch(apiUrl('/exchange/rates?base=USD'))
       const data: ApiResponse<ExchangeRateInfo> = await res.json()
       if (data.success && data.data) {
         setRates(data.data)

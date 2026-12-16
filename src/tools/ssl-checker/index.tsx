@@ -3,6 +3,7 @@ import { Shield, Search, AlertCircle, CheckCircle, XCircle, Clock, Building, Loa
 import { ToolLayout } from '@/components/tool/ToolLayout'
 import { useAppStore } from '@/store/app'
 import { meta } from './meta'
+import { apiUrl } from '@/lib/api'
 
 interface SslResult {
   domain: string
@@ -37,7 +38,7 @@ export default function SslChecker() {
     try {
       const cleanDomain = domain.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0]
       
-      const response = await fetch(`/api/ssl-check?domain=${encodeURIComponent(cleanDomain)}`)
+      const response = await fetch(apiUrl(`/ssl-check?domain=${encodeURIComponent(cleanDomain)}`))
       const data = await response.json()
       
       if (data.error) {

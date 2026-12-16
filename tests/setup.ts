@@ -1,5 +1,21 @@
 import { vi } from 'vitest'
 
+// Node.js 26 exposes a built-in localStorage placeholder that can shadow happy-dom in tests.
+const storageData = new Map<string, string>()
+const memoryStorage: Storage = {
+  get length() { return storageData.size },
+  clear() { storageData.clear() },
+  getItem(key) { return storageData.get(String(key)) ?? null },
+  key(index) { return Array.from(storageData.keys())[index] ?? null },
+  removeItem(key) { storageData.delete(String(key)) },
+  setItem(key, value) { storageData.set(String(key), String(value)) },
+}
+
+Object.defineProperty(globalThis, 'localStorage', { value: memoryStorage, configurable: true })
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window, 'localStorage', { value: memoryStorage, configurable: true })
+}
+
 // happy-dom 未实现 matchMedia，主题逻辑依赖它
 if (typeof window !== 'undefined' && !window.matchMedia) {
   Object.defineProperty(window, 'matchMedia', {

@@ -1,0 +1,17 @@
+appname=it-toolbox
+version=1.6.0
+display_name=IT Toolbox
+desc=飞牛 fnOS 原生开发者工具箱，内置 Node.js 26.15.0 与 148 款本地优先工具，支持统一网关与可选 AI 增强
+changelog=v1.6.0: 首次发布 fnOS 原生版，完整迁移 148 个工具，内置 Node.js 26.15.0 并接入统一网关
+source=thirdparty
+platform=x86
+maintainer=FateLightX
+maintainer_url=https://github.com/FateLightX
+distributor=FateLightX
+distributor_url=https://github.com/FateLightX/it-toolbox-fnos
+os_min_version=1.1.3100
+desktop_uidir=ui
+desktop_applaunchname=it-toolbox.main
+ctl_stop=true
+checkport=false
+disable_authorization_path=true

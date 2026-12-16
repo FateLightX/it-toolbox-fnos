@@ -1,0 +1,14 @@
+[
+  {
+    "stepTitle": "卸载选项",
+    "items": [
+      {
+        "type": "switch",
+        "field": "wizard_remove_data",
+        "label": "同时删除应用配置和运行日志",
+        "helpText": "关闭时保留 AI 配置、运行数据和日志，重新安装后可以继续使用。",
+        "initValue": "false"
+      }
+    ]
+  }
+]

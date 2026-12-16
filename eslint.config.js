@@ -32,7 +32,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['functions/**/*.ts'],
+    files: ['functions/**/*.ts', 'server/**/*.ts'],
     rules: {
       // Cloudflare Workers 侧允许使用 console 做结构化日志
       'no-console': 'off',

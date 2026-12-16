@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react'
 import { Send, Loader2, Plus, Trash2, Copy, Check, ChevronDown, ChevronUp } from 'lucide-react'
 import { ToolLayout } from '@/components/tool/ToolLayout'
 import { meta } from './meta'
+import { apiUrl } from '@/lib/api'
 import { useClipboard } from '@/hooks/useClipboard'
 
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH' | 'HEAD' | 'OPTIONS'
@@ -81,7 +82,7 @@ export default function ApiPlayground() {
     try {
       const startTime = performance.now()
       
-      const res = await fetch('/api/proxy', {
+      const res = await fetch(apiUrl('/proxy'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -1,0 +1,55 @@
+[
+  {
+    "stepTitle": "AI 增强（可选）",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "不配置也可以使用 128 个本地工具和 8 个网络工具。支持 DeepSeek、OpenAI、Ollama 等 OpenAI 兼容服务。"
+      },
+      {
+        "type": "text",
+        "field": "wizard_ai_base_url",
+        "label": "AI Base URL",
+        "placeholder": "例如 http://127.0.0.1:11434/v1",
+        "initValue": ""
+      },
+      {
+        "type": "text",
+        "field": "wizard_ai_model",
+        "label": "模型名",
+        "placeholder": "例如 deepseek-chat 或 qwen2.5-coder",
+        "initValue": ""
+      },
+      {
+        "type": "password",
+        "field": "wizard_ai_api_key",
+        "label": "API Key（本地模型可留空）",
+        "initValue": ""
+      },
+      {
+        "type": "text",
+        "field": "wizard_ai_timeout_seconds",
+        "label": "AI 请求超时（秒）",
+        "initValue": "60",
+        "rules": [
+          {
+            "pattern": "^[0-9]+$",
+            "message": "请输入数字"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stepTitle": "网络诊断权限",
+    "items": [
+      {
+        "type": "switch",
+        "field": "wizard_allow_lan_targets",
+        "label": "允许管理员检测局域网目标",
+        "helpText": "默认关闭。开启后仅 fnOS 管理员会话可以访问局域网和回环地址，普通用户仍只能访问公网目标。",
+        "initValue": "false"
+      }
+    ]
+  }
+]

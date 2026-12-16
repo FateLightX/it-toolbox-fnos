@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ToolLayout } from '@/components/tool/ToolLayout'
 import { useAppStore } from '@/store/app'
 import { meta } from './meta'
+import { apiUrl } from '@/lib/api'
 
 interface WhoisResult {
   mode: 'domain' | 'ip'
@@ -50,7 +51,7 @@ export default function WhoisLookup() {
     try {
       const cleanDomain = domain.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0]
       
-      const response = await fetch(`/api/whois?domain=${encodeURIComponent(cleanDomain)}`)
+      const response = await fetch(apiUrl(`/whois?domain=${encodeURIComponent(cleanDomain)}`))
       const data = await response.json()
 
       if (!response.ok || data.error) {

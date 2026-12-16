@@ -1,0 +1,4 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p "${TRIM_PKGVAR:-/tmp}" "${TRIM_PKGETC:-/tmp}" 2>/dev/null || true
+exit 0

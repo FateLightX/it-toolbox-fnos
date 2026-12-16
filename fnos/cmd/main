@@ -1,0 +1,119 @@
+#!/bin/bash
+set -uo pipefail
+
+APP_NAME="${TRIM_APPNAME:-it-toolbox}"
+APP_DIR="${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}"
+DATA_DIR="${TRIM_PKGVAR:-${APP_DIR}/var}"
+ETC_DIR="${TRIM_PKGETC:-${APP_DIR}/etc}"
+RUNTIME_DIR="${APP_DIR}/server/runtime"
+NODE_BIN="${RUNTIME_DIR}/bin/node"
+SERVER_JS="${APP_DIR}/server/server.mjs"
+SOCKET_PATH="${APP_DIR}/app.sock"
+CONFIG_PATH="${ETC_DIR}/config.json"
+LOG_FILE="${DATA_DIR}/app.log"
+PID_FILE="${DATA_DIR}/app.pid"
+
+mkdir -p "${DATA_DIR}" "${ETC_DIR}" 2>/dev/null || true
+export LD_LIBRARY_PATH="${RUNTIME_DIR}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+
+log_msg() {
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "${LOG_FILE}"
+}
+
+check_process() {
+  local pid="$1"
+  [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null
+}
+
+health_check() {
+  "${NODE_BIN}" -e '
+    const http = require("node:http");
+    const req = http.request({ socketPath: process.argv[1], path: "/api/health", method: "GET" }, (res) => {
+      res.resume();
+      res.on("end", () => process.exit(res.statusCode === 200 ? 0 : 1));
+    });
+    req.on("error", () => process.exit(1));
+    req.setTimeout(2000, () => { req.destroy(); process.exit(1); });
+    req.end();
+  ' "${SOCKET_PATH}"
+}
+
+status_app() {
+  if [ ! -f "${PID_FILE}" ]; then
+    return 1
+  fi
+  local pid
+  pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+  if check_process "${pid}" && health_check; then
+    return 0
+  fi
+  rm -f "${PID_FILE}" 2>/dev/null || true
+  return 1
+}
+
+fail_start() {
+  echo "$1" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"
+  log_msg "$1"
+  tail -n 20 "${LOG_FILE}" >> "${TRIM_TEMP_LOGFILE:-/dev/stderr}" 2>/dev/null || true
+  exit 1
+}
+
+start_app() {
+  if status_app; then
+    return 0
+  fi
+  [ -x "${NODE_BIN}" ] || fail_start "内置 Node.js 26 运行时缺失或不可执行：${NODE_BIN}"
+  [ -f "${SERVER_JS}" ] || fail_start "服务端构建产物不存在：${SERVER_JS}"
+  rm -f "${SOCKET_PATH}" 2>/dev/null || true
+  log_msg "Starting IT Toolbox..."
+  (
+    cd "${APP_DIR}/server" || exit 1
+    GATEWAY_PREFIX=/app/it-toolbox \
+    WWW_DIR="${APP_DIR}/www" \
+    SOCKET_PATH="${SOCKET_PATH}" \
+    CONFIG_PATH="${CONFIG_PATH}" \
+    APP_VERSION="${TRIM_APPVER:-1.6.0}" \
+    UPSTREAM_VERSION=1.6.0 \
+    exec "${NODE_BIN}" "${SERVER_JS}"
+  ) >> "${LOG_FILE}" 2>&1 &
+  echo "$!" > "${PID_FILE}"
+
+  local count=0
+  while [ "${count}" -lt 10 ]; do
+    if health_check; then
+      log_msg "IT Toolbox started (pid $(cat "${PID_FILE}"))."
+      return 0
+    fi
+    sleep 1
+    count=$((count + 1))
+  done
+  kill -TERM "$(cat "${PID_FILE}" 2>/dev/null)" 2>/dev/null || true
+  rm -f "${PID_FILE}" "${SOCKET_PATH}" 2>/dev/null || true
+  fail_start "IT Toolbox 启动失败，请查看应用日志。"
+}
+
+stop_app() {
+  log_msg "Stopping IT Toolbox..."
+  if [ -f "${PID_FILE}" ]; then
+    local pid
+    pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+    if check_process "${pid}"; then
+      kill -TERM "${pid}" 2>> "${LOG_FILE}" || true
+      local count=0
+      while check_process "${pid}" && [ "${count}" -lt 10 ]; do
+        sleep 1
+        count=$((count + 1))
+      done
+      check_process "${pid}" && kill -KILL "${pid}" 2>> "${LOG_FILE}" || true
+    fi
+  fi
+  rm -f "${PID_FILE}" "${SOCKET_PATH}" 2>/dev/null || true
+}
+
+case "${1:-}" in
+  start) start_app ;;
+  stop) stop_app ;;
+  restart) stop_app; start_app ;;
+  status) status_app && exit 0 || exit 3 ;;
+  *) echo "Unknown command: ${1:-}" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"; exit 1 ;;
+esac

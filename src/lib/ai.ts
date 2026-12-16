@@ -1,3 +1,5 @@
+import { apiUrl } from './api'
+
 export type CallAiResult<T> = { ok: true; data: T } | { ok: false; error: string }
 
 const DEFAULT_TIMEOUT_MS = 30000
@@ -14,7 +16,7 @@ export async function callAi<T>(
   const timer = setTimeout(() => controller.abort(), timeoutMs)
 
   try {
-    const res = await fetch(`/api/ai/${endpoint}`, {
+    const res = await fetch(apiUrl(`/ai/${endpoint}`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

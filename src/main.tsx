@@ -2,13 +2,17 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { routeTree } from './routeTree'
-import { initTheme } from './store/app'
+import { initTheme, resetUserState, setScopedUserId, useAppStore } from './store/app'
 import i18n, { ensureLanguage } from './i18n'
+import { fetchSession } from './lib/api'
 import { ErrorBoundary } from './components/system/ErrorBoundary'
 import './index.css'
 
+const basepath = (import.meta.env.BASE_URL || '/').replace(/\/$/, '') || '/'
+
 const router = createRouter({
   routeTree,
+  basepath,
   defaultPreload: 'intent',
   defaultPendingMs: 200,
   defaultPendingMinMs: 300,
@@ -36,6 +40,13 @@ if (typeof window !== 'undefined') {
 }
 
 async function bootstrap() {
+  const session = await fetchSession()
+  if (session?.uid) {
+    setScopedUserId(session.uid)
+    resetUserState()
+    await useAppStore.persist.rehydrate()
+  }
+
   // 英文词典按需加载，加载完成后再渲染，避免先中文后英文的闪烁
   const language = await ensureLanguage(i18n.language)
   document.documentElement.lang = language

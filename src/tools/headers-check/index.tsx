@@ -3,6 +3,7 @@ import { ShieldCheck, Search, AlertCircle, CheckCircle, XCircle, AlertTriangle, 
 import { ToolLayout } from '@/components/tool/ToolLayout'
 import { useAppStore } from '@/store/app'
 import { meta } from './meta'
+import { apiUrl } from '@/lib/api'
 
 interface HeaderCheck {
   name: string
@@ -49,7 +50,7 @@ export default function HeadersCheck() {
       parsed.hostname = parsed.hostname.toLowerCase()
       const cleanUrl = parsed.toString()
 
-      const response = await fetch(`/api/headers-check?url=${encodeURIComponent(cleanUrl)}`)
+      const response = await fetch(apiUrl(`/headers-check?url=${encodeURIComponent(cleanUrl)}`))
       const data = await response.json()
 
       if (data.error) {

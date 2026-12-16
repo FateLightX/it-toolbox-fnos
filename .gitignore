@@ -1,5 +1,8 @@
 node_modules
 dist
+build
+dist-fpk
+*.fpk
 .wrangler
 .env
 .env.local
@@ -14,6 +17,12 @@ dist
 package-lock.json
 
 .pnpm-debug.log
+
+fnos/app/www
+fnos/app/server/server.mjs
+fnos/app/server/runtime
+fnos/app/server/ARCH
+.DS_Store
 
 coverage
 test-results

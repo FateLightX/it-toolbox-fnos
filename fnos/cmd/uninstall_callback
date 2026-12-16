@@ -1,0 +1,11 @@
+#!/bin/bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+bash "${SCRIPT_DIR}/main" stop || true
+
+if [ "${wizard_remove_data:-false}" = "true" ]; then
+  rm -rf "${TRIM_PKGVAR:-}" "${TRIM_PKGETC:-}" 2>/dev/null || true
+else
+  rm -f "${TRIM_PKGVAR:-}/app.pid" "${TRIM_APPDEST:-}/app.sock" 2>/dev/null || true
+fi

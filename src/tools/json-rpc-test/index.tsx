@@ -3,6 +3,7 @@ import { Send, Copy, Check, AlertCircle, Clock } from 'lucide-react'
 import { ToolLayout } from '@/components/tool/ToolLayout'
 import { useClipboard } from '@/hooks/useClipboard'
 import { meta } from './meta'
+import { apiUrl } from '@/lib/api'
 
 interface JsonRpcRequest {
   jsonrpc: '2.0'
@@ -61,7 +62,7 @@ export default function JsonRpcTest() {
     setResponse(null)
 
     try {
-      const res = await fetch('/api/proxy', {
+      const res = await fetch(apiUrl('/proxy'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

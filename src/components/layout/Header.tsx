@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { Search, Command, Menu } from 'lucide-react'
+import { Search, Command, Menu, ExternalLink } from 'lucide-react'
 import { Command as Cmd, CommandInput, CommandList, CommandItem, CommandEmpty, CommandGroup } from 'cmdk'
 import { searchTools } from '@/registry'
 import type { ToolMeta } from '@toolbox/types/tool'
@@ -10,6 +10,7 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { LanguageToggle } from '@/components/ui/LanguageToggle'
 import { useAppStore } from '@/store/app'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
+import { openInBrowser } from '@/lib/api'
 
 export function Header() {
   const { t } = useTranslation()
@@ -77,6 +78,14 @@ export function Header() {
         </button>
 
         <div className="flex items-center gap-1">
+          <button
+            onClick={openInBrowser}
+            className="flex items-center justify-center w-9 h-9 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-raised transition-colors"
+            aria-label={t('header.openInBrowser', '在浏览器打开')}
+            title={t('header.openInBrowser', '在浏览器打开')}
+          >
+            <ExternalLink className="w-4 h-4" />
+          </button>
           <a
             href="https://github.com/Zoroaaa/it-toolbox"
             target="_blank"

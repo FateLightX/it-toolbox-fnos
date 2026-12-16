@@ -3,10 +3,10 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
 
-export default defineConfig({
-  plugins: [
-    react(),
-    VitePWA({
+const isFnos = process.env.BUILD_TARGET === 'fnos'
+const base = process.env.VITE_BASE_PATH || (isFnos ? '/app/it-toolbox/' : '/')
+
+const pwaPlugin = VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'favicon-32x32.png', 'apple-touch-icon.png'],
       manifest: {
@@ -138,8 +138,11 @@ export default defineConfig({
       devOptions: {
         enabled: false,
       },
-    }),
-  ],
+})
+
+export default defineConfig({
+  base,
+  plugins: isFnos ? [react()] : [react(), pwaPlugin],
   server: {
     host: '127.0.0.1',
     proxy: {

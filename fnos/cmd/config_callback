@@ -1,0 +1,50 @@
+#!/bin/bash
+set -euo pipefail
+
+APP_NAME="${TRIM_APPNAME:-it-toolbox}"
+APP_DIR="${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}"
+ETC_DIR="${TRIM_PKGETC:-${APP_DIR}/etc}"
+RUNTIME_DIR="${APP_DIR}/server/runtime"
+NODE_BIN="${RUNTIME_DIR}/bin/node"
+CONFIG_PATH="${ETC_DIR}/config.json"
+export LD_LIBRARY_PATH="${RUNTIME_DIR}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+mkdir -p "${ETC_DIR}"
+
+if ! "${NODE_BIN}" - "${CONFIG_PATH}" <<'NODE'
+const fs = require('node:fs');
+const path = require('node:path');
+const configPath = process.argv[2];
+let previous = {};
+try { previous = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch { previous = {}; }
+const previousAi = previous.ai && typeof previous.ai === 'object' ? previous.ai : previous;
+const baseUrl = String(process.env.wizard_ai_base_url || '').trim().replace(/\/$/, '');
+const model = String(process.env.wizard_ai_model || '').trim();
+let apiKey = String(process.env.wizard_ai_api_key || '').trim();
+if (baseUrl && !model) throw new Error('填写 AI Base URL 时必须填写模型名');
+if (baseUrl) {
+  const parsed = new URL(baseUrl);
+  if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('AI Base URL 只允许 http/https');
+  if (!apiKey && previousAi.apiKey) apiKey = String(previousAi.apiKey);
+} else {
+  apiKey = '';
+}
+const timeout = Math.min(180, Math.max(10, Math.round(Number(process.env.wizard_ai_timeout_seconds || 60) || 60)));
+const rawAllow = String(process.env.wizard_allow_lan_targets || '').toLowerCase();
+const allowLanTargets = ['true', '1', 'on'].includes(rawAllow);
+const config = {
+  ai: { baseUrl, model: baseUrl ? model : '', apiKey, timeoutSeconds: timeout },
+  allowLanTargets,
+};
+const temp = path.join(path.dirname(configPath), `.config.${process.pid}.tmp`);
+fs.writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+fs.renameSync(temp, configPath);
+NODE
+then
+  echo "AI 配置校验失败，请检查 Base URL、模型名和超时时间。" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"
+  exit 1
+fi
+
+chmod 600 "${CONFIG_PATH}" 2>/dev/null || true
+if [ "$(id -u)" = "0" ] && [ -n "${TRIM_UID:-}" ] && [ -n "${TRIM_GID:-}" ]; then
+  chown "${TRIM_UID}:${TRIM_GID}" "${CONFIG_PATH}" 2>/dev/null || true
+fi

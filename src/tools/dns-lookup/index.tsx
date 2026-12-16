@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Search, Loader2, Table } from 'lucide-react'
 import { ToolLayout } from '@/components/tool/ToolLayout'
 import { meta } from './meta'
+import { apiUrl } from '@/lib/api'
 
 interface DnsRecord {
   name: string
@@ -67,7 +68,7 @@ export default function DnsLookup() {
     try {
       const controller = new AbortController()
       const timeoutId = setTimeout(() => controller.abort(), 8000)
-      const res = await fetch(`/api/dns?domain=${encodeURIComponent(domain)}&type=${type}`, { signal: controller.signal })
+      const res = await fetch(apiUrl(`/dns?domain=${encodeURIComponent(domain)}&type=${type}`), { signal: controller.signal })
       clearTimeout(timeoutId)
       const json: ApiResponse = await res.json()
       if (json.success && json.data) {
