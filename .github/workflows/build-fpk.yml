@@ -1,13 +1,6 @@
 name: Build fnOS FPK
 
-on:
-  workflow_dispatch:
-    inputs:
-      sign:
-        description: Sign the fpk with repository secrets
-        required: true
-        default: false
-        type: boolean
+on: workflow_dispatch
 
 permissions:
   contents: read
@@ -61,23 +54,10 @@ jobs:
           chmod +x "$RUNNER_TEMP/fnpack/fnpack"
           "$RUNNER_TEMP/fnpack/fnpack" --help >/dev/null
 
-      - name: Import signing certificate
-        if: inputs.sign
-        env:
-          FNPACK_PRIVATE_KEY: ${{ secrets.FNPACK_PRIVATE_KEY }}
-          FNPACK_CERT: ${{ secrets.FNPACK_CERT }}
-        run: |
-          set -euo pipefail
-          test -n "$FNPACK_PRIVATE_KEY" && test -n "$FNPACK_CERT"
-          printf '%s' "$FNPACK_PRIVATE_KEY" > "$RUNNER_TEMP/developer.key"
-          printf '%s' "$FNPACK_CERT" > "$RUNNER_TEMP/developer.crt"
-          chmod 600 "$RUNNER_TEMP/developer.key"
-          "$RUNNER_TEMP/fnpack/fnpack" cert import -key "$RUNNER_TEMP/developer.key" -crt "$RUNNER_TEMP/developer.crt"
-
       - name: Build fpk
         env:
           FNPACK_BIN: ${{ runner.temp }}/fnpack/fnpack
-          FNPACK_SIGN: ${{ inputs.sign && '1' || '0' }}
+          FNPACK_SIGN: '0'
           SKIP_NODE_RUNTIME_EXEC: ${{ matrix.arch == 'arm' && '1' || '0' }}
         run: node scripts/build-fpk.mjs "${{ matrix.arch }}"
 
