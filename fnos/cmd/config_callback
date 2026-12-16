@@ -17,13 +17,15 @@ const configPath = process.argv[2];
 let previous = {};
 try { previous = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch { previous = {}; }
 const previousAi = previous.ai && typeof previous.ai === 'object' ? previous.ai : previous;
-const baseUrl = String(process.env.wizard_ai_base_url || '').trim().replace(/\/$/, '');
+let baseUrl = String(process.env.wizard_ai_base_url || '').trim();
 const model = String(process.env.wizard_ai_model || '').trim();
 let apiKey = String(process.env.wizard_ai_api_key || '').trim();
 if (baseUrl && !model) throw new Error('填写 AI Base URL 时必须填写模型名');
 if (baseUrl) {
   const parsed = new URL(baseUrl);
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('AI Base URL 只允许 http/https');
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error('AI Base URL 不能包含账号、查询参数或锚点');
+  baseUrl = `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}`;
   if (!apiKey && previousAi.apiKey) apiKey = String(previousAi.apiKey);
 } else {
   apiKey = '';

@@ -29,10 +29,10 @@ const cleanup = initTheme()
 // 新版部署后旧 chunk 被回收会导致动态导入失败：自动刷新一次，避免白屏
 if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault()
     const key = 'it-toolbox-chunk-reload'
     const last = Number(sessionStorage.getItem(key) ?? 0)
     if (Date.now() - last > 10000) {
+      event.preventDefault()
       sessionStorage.setItem(key, String(Date.now()))
       window.location.reload()
     }

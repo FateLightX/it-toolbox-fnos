@@ -58,11 +58,14 @@ async function lookupIp(ip: string): Promise<IpInfo> {
 
 ipRoute.get('/', async (c) => {
   const queryIp = c.req.query('ip')?.trim()
+  if (queryIp && isIP(queryIp) === 0) {
+    return c.json({ success: false, code: 'INVALID_IP', error: '请输入合法的 IPv4 或 IPv6 地址' }, 400)
+  }
   let ip = queryIp || ''
 
   try {
     if (!ip) ip = await getOwnIp()
-    const cacheKey = `ip:${ip}`
+    const cacheKey = `ip:${ip.toLowerCase()}`
     const cached = await c.env.CACHE.get(cacheKey)
     if (cached) return c.json({ success: true, data: JSON.parse(cached), cached: true })
 

@@ -160,6 +160,19 @@ describe('汇率接口', () => {
     expect(res.status).toBe(400)
   })
 
+  it.each(['Infinity', '1abc'])('拒绝非有限数值金额 %s', async (amount) => {
+    const res = await app.request(`/api/exchange?amount=${amount}`, {}, env)
+    expect(res.status).toBe(400)
+  })
+
+  it('拒绝非法币种码', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const res = await app.request('/api/exchange?from=../x&to=CNY', {}, env)
+    expect(res.status).toBe(400)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('查询成功并计算换算结果', async () => {
     vi.stubGlobal(
       'fetch',
@@ -297,6 +310,9 @@ describe('代理 SSRF 防护', () => {
     'http://192.168.1.1/',
     'http://169.254.169.254/latest/meta-data/',
     'http://[::1]/',
+    'http://[::ffff:7f00:1]/',
+    'http://[64:ff9b::7f00:1]/',
+    'http://[fc00::1]/',
   ])('拒绝内网地址 %s', async (url) => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)

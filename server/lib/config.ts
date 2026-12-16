@@ -27,7 +27,15 @@ function normalizeBaseUrl(value: unknown): string {
     return ''
   }
   if (!['http:', 'https:'].includes(parsed.protocol)) return ''
-  return parsed.toString().replace(/\/$/, '')
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) return ''
+  return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}`
+}
+
+function normalizeBoolean(value: unknown): boolean {
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number') return value !== 0
+  if (typeof value === 'string') return ['1', 'true', 'on', 'yes'].includes(value.trim().toLowerCase())
+  return false
 }
 
 function normalizeTimeout(value: unknown): number {
@@ -47,7 +55,7 @@ function normalizeConfig(value: unknown): AppConfig {
       apiKey: String(ai.ai_api_key ?? data.ai_api_key ?? ai.apiKey ?? '').trim(),
       timeoutSeconds: normalizeTimeout(ai.ai_timeout_seconds ?? data.ai_timeout_seconds ?? ai.timeoutSeconds),
     },
-    allowLanTargets: Boolean(ai.allow_lan_targets ?? data.wizard_allow_lan_targets ?? data.allowLanTargets),
+    allowLanTargets: normalizeBoolean(ai.allow_lan_targets ?? data.wizard_allow_lan_targets ?? data.allowLanTargets),
   }
 }
 
@@ -76,7 +84,7 @@ export async function loadConfig(): Promise<AppConfig> {
         apiKey: String(process.env.AI_API_KEY || '').trim(),
         timeoutSeconds: normalizeTimeout(process.env.AI_TIMEOUT_SECONDS),
       },
-      allowLanTargets: process.env.ALLOW_LAN_TARGETS === '1',
+      allowLanTargets: normalizeBoolean(process.env.ALLOW_LAN_TARGETS),
     }
     return cachedConfig
   }

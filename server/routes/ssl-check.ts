@@ -76,14 +76,15 @@ sslCheckRoute.get('/', async (c) => {
   const target = await validateTarget(`https://${domain}`, allowLan)
   if (!target.ok) return c.json({ success: false, code: 'BLOCKED_TARGET', error: target.error }, 400)
 
-  const cacheKey = `ssl:${domain}`
+  const hostname = target.url.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  const port = Number(target.url.port || 443)
+  const cacheKey = `ssl:${allowLan ? 'lan' : 'public'}:${hostname}:${port}`
   const cached = await c.env.CACHE.get(cacheKey)
   if (cached) return c.json({ ...JSON.parse(cached), cached: true })
 
   try {
     const address = target.addresses[0]
-    const port = Number(target.url.port || 443)
-    const result = await inspectCertificate(domain, address.address, port, allowLan)
+    const result = await inspectCertificate(hostname, address.address, port, allowLan)
     await c.env.CACHE.put(cacheKey, JSON.stringify(result), { expirationTtl: 3600 }).catch(() => undefined)
     return c.json(result)
   } catch (error) {

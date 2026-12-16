@@ -5,6 +5,7 @@ import { app } from './app'
 import { MemoryCache } from './lib/cache'
 import { loadConfig } from './lib/config'
 import { getSession } from './lib/session'
+import { resolveStaticPath, staticHeaders } from './lib/static'
 import type { Env } from './types'
 
 const GATEWAY_PREFIX = process.env.GATEWAY_PREFIX || '/app/it-toolbox'
@@ -15,21 +16,18 @@ const APP_VERSION = process.env.APP_VERSION || 'dev'
 const UPSTREAM_VERSION = process.env.UPSTREAM_VERSION || '1.6.0'
 const MAX_BODY_BYTES = 1024 * 1024
 const CACHE = new MemoryCache()
-
-const MIME_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
-  '.webmanifest': 'application/manifest+json',
-}
+const HOP_BY_HOP_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'host',
+  'content-length',
+])
 
 function stripGatewayPrefix(pathname: string): string {
   if (pathname === GATEWAY_PREFIX) return '/'
@@ -40,6 +38,8 @@ function stripGatewayPrefix(pathname: string): string {
 function headersFromRequest(req: IncomingMessage): Headers {
   const headers = new Headers()
   for (const [key, value] of Object.entries(req.headers)) {
+    const lowerKey = key.toLowerCase()
+    if (HOP_BY_HOP_HEADERS.has(lowerKey) || lowerKey.startsWith('proxy-')) continue
     if (Array.isArray(value)) value.forEach((item) => headers.append(key, item))
     else if (value) headers.set(key, value)
   }
@@ -61,49 +61,28 @@ async function readBody(req: IncomingMessage): Promise<ArrayBuffer | undefined> 
   return merged.buffer.slice(merged.byteOffset, merged.byteOffset + merged.byteLength) as ArrayBuffer
 }
 
-function staticHeaders(filePath: string): Record<string, string> {
-  const ext = path.extname(filePath).toLowerCase()
-  const headers: Record<string, string> = {
-    'content-type': MIME_TYPES[ext] || 'application/octet-stream',
-    'x-content-type-options': 'nosniff',
-    'referrer-policy': 'strict-origin-when-cross-origin',
-  }
-  if (filePath.endsWith('index.html')) headers['cache-control'] = 'no-cache'
-  else if (filePath.includes(`${path.sep}assets${path.sep}`) || filePath.includes(`${path.sep}tools${path.sep}`)) {
-    headers['cache-control'] = 'public, max-age=31536000, immutable'
-  } else {
-    headers['cache-control'] = 'public, max-age=3600'
-  }
-  return headers
-}
-
 async function serveStatic(pathname: string, res: ServerResponse, method: string): Promise<void> {
-  const decoded = decodeURIComponent(pathname)
-  let relative = decoded.replace(/^\/+/, '')
-  if (!relative || relative === '') relative = 'index.html'
-  const candidate = path.resolve(WWW_DIR, relative)
-  const insideWww = candidate === WWW_DIR || candidate.startsWith(`${WWW_DIR}${path.sep}`)
-  if (!insideWww) {
+  if (method !== 'GET' && method !== 'HEAD') {
+    res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' })
+    res.end('Method not allowed')
+    return
+  }
+
+  const resolved = await resolveStaticPath(WWW_DIR, pathname)
+  if (resolved.kind === 'bad') {
     res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' })
     res.end('Bad request')
     return
   }
-
-  let filePath = candidate
-  try {
-    const stat = await fs.stat(filePath)
-    if (stat.isDirectory()) filePath = path.join(filePath, 'index.html')
-  } catch {
-    filePath = path.join(WWW_DIR, 'index.html')
-  }
-
-  if (!path.extname(filePath) && !filePath.endsWith('index.html')) {
-    filePath = path.join(WWW_DIR, 'index.html')
+  if (resolved.kind === 'not-found') {
+    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+    res.end('Not found')
+    return
   }
 
   try {
-    const content = await fs.readFile(filePath)
-    res.writeHead(200, staticHeaders(filePath))
+    const content = await fs.readFile(resolved.filePath)
+    res.writeHead(200, staticHeaders(resolved.filePath))
     if (method !== 'HEAD') res.end(content)
     else res.end()
   } catch {
@@ -112,8 +91,15 @@ async function serveStatic(pathname: string, res: ServerResponse, method: string
   }
 }
 
-const server = createServer(async (req, res) => {
-  const parsed = new URL(req.url || '/', 'http://localhost')
+async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  let parsed: URL
+  try {
+    parsed = new URL(req.url || '/', 'http://localhost')
+  } catch {
+    res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' })
+    res.end('Bad request')
+    return
+  }
   const pathname = stripGatewayPrefix(parsed.pathname)
 
   if (!pathname.startsWith('/api')) {
@@ -144,17 +130,37 @@ const server = createServer(async (req, res) => {
     responseHeaders['x-content-type-options'] ||= 'nosniff'
     const responseBody = Buffer.from(await response.arrayBuffer())
     res.writeHead(response.status, responseHeaders)
-    res.end(responseBody)
+    if ((req.method || 'GET').toUpperCase() === 'HEAD') res.end()
+    else res.end(responseBody)
   } catch (error) {
     const message = error instanceof Error ? error.message : 'unknown error'
     const status = message === 'BODY_TOO_LARGE' ? 413 : 500
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify({ success: false, code: status === 413 ? 'BODY_TOO_LARGE' : 'INTERNAL_ERROR', error: status === 413 ? '请求体超过 1 MB 限制' : '服务内部错误' }))
   }
+}
+
+const server = createServer((req, res) => {
+  void handleRequest(req, res).catch((error) => {
+    console.error('[server] unhandled request error:', error)
+    if (!res.headersSent) {
+      res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify({ success: false, code: 'INTERNAL_ERROR', error: '服务内部错误' }))
+    } else {
+      res.destroy()
+    }
+  })
 })
 
+let shuttingDown = false
 function closeServer() {
+  if (shuttingDown) return
+  shuttingDown = true
+  const forceTimer = setTimeout(() => server.closeAllConnections(), 2000)
+  forceTimer.unref()
+  server.closeIdleConnections()
   server.close(() => {
+    clearTimeout(forceTimer)
     if (SOCKET_PATH) fs.unlink(SOCKET_PATH).catch(() => undefined)
     process.exit(0)
   })

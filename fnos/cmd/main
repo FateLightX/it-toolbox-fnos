@@ -25,6 +25,26 @@ check_process() {
   [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null
 }
 
+read_pid() {
+  [ -f "${PID_FILE}" ] || return 1
+  local pid
+  pid="$(head -n 1 "${PID_FILE}" 2>/dev/null | tr -d '[:space:]')"
+  case "${pid}" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  printf '%s\n' "${pid}"
+}
+
+is_app_process() {
+  local pid="$1"
+  check_process "${pid}" || return 1
+  if [ -r "/proc/${pid}/cmdline" ]; then
+    tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null | grep -Fq -- "${SERVER_JS}"
+    return $?
+  fi
+  return 0
+}
+
 health_check() {
   "${NODE_BIN}" -e '
     const http = require("node:http");
@@ -39,15 +59,17 @@ health_check() {
 }
 
 status_app() {
-  if [ ! -f "${PID_FILE}" ]; then
-    return 1
-  fi
   local pid
-  pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
-  if check_process "${pid}" && health_check; then
+  pid="$(read_pid)" || {
+    rm -f "${PID_FILE}" "${SOCKET_PATH}" 2>/dev/null || true
+    return 1
+  }
+  if is_app_process "${pid}" && health_check; then
     return 0
   fi
-  rm -f "${PID_FILE}" 2>/dev/null || true
+  if ! is_app_process "${pid}"; then
+    rm -f "${PID_FILE}" "${SOCKET_PATH}" 2>/dev/null || true
+  fi
   return 1
 }
 
@@ -61,6 +83,14 @@ fail_start() {
 start_app() {
   if status_app; then
     return 0
+  fi
+  local stale_pid
+  stale_pid="$(read_pid 2>/dev/null || true)"
+  if [ -n "${stale_pid}" ] && is_app_process "${stale_pid}"; then
+    log_msg "IT Toolbox process ${stale_pid} is unhealthy, restarting..."
+    stop_app
+  else
+    rm -f "${PID_FILE}" "${SOCKET_PATH}" 2>/dev/null || true
   fi
   [ -x "${NODE_BIN}" ] || fail_start "内置 Node.js 26 运行时缺失或不可执行：${NODE_BIN}"
   [ -f "${SERVER_JS}" ] || fail_start "服务端构建产物不存在：${SERVER_JS}"
@@ -94,18 +124,16 @@ start_app() {
 
 stop_app() {
   log_msg "Stopping IT Toolbox..."
-  if [ -f "${PID_FILE}" ]; then
-    local pid
-    pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
-    if check_process "${pid}"; then
-      kill -TERM "${pid}" 2>> "${LOG_FILE}" || true
-      local count=0
-      while check_process "${pid}" && [ "${count}" -lt 10 ]; do
-        sleep 1
-        count=$((count + 1))
-      done
-      check_process "${pid}" && kill -KILL "${pid}" 2>> "${LOG_FILE}" || true
-    fi
+  local pid
+  pid="$(read_pid 2>/dev/null || true)"
+  if [ -n "${pid}" ] && is_app_process "${pid}"; then
+    kill -TERM "${pid}" 2>> "${LOG_FILE}" || true
+    local count=0
+    while is_app_process "${pid}" && [ "${count}" -lt 10 ]; do
+      sleep 1
+      count=$((count + 1))
+    done
+    is_app_process "${pid}" && kill -KILL "${pid}" 2>> "${LOG_FILE}" || true
   fi
   rm -f "${PID_FILE}" "${SOCKET_PATH}" 2>/dev/null || true
 }

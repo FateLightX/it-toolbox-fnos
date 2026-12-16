@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import type { Env } from '../../types'
-import { validatePublicUrl } from '../../lib/ssrf'
+import { safeFetch, validatePublicUrl } from '../../lib/ssrf'
 
 export const headersCheckRoute = new Hono<{ Bindings: Env }>()
 
@@ -114,16 +114,15 @@ headersCheckRoute.get('/', async (c) => {
     const warnings: string[] = []
     const headers: HeaderCheck[] = []
 
-    const res = await fetch(cleanUrl, {
+    const safe = await safeFetch(cleanUrl, {
       method: 'GET',
-      redirect: 'follow',
-      signal: AbortSignal.timeout(10000),
       headers: {
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
- 
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       },
     })
+    if (!safe.ok) return c.json({ error: safe.error }, 400)
+    const res = safe.result.response
 
     if (!res.ok) {
       return c.json({ error: `HTTP错误: ${res.status}` }, 500)

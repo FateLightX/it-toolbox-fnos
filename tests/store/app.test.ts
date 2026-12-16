@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { useAppStore } from '@/store/app'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { resetUserState, setScopedUserId, useAppStore } from '@/store/app'
 
 const reset = () => {
-  useAppStore.setState({ favorites: [], history: {}, recentTools: [] })
+  setScopedUserId('local')
+  resetUserState()
   localStorage.clear()
 }
 
@@ -98,5 +99,43 @@ describe('应用状态', () => {
     expect(useAppStore.getState().mobileMenuOpen).toBe(true)
     useAppStore.getState().toggleMobileMenu()
     expect(useAppStore.getState().mobileMenuOpen).toBe(false)
+  })
+
+  it('fnOS 用户重载时不会被空状态覆盖已有数据', async () => {
+    vi.useFakeTimers()
+    try {
+      setScopedUserId('1000')
+      localStorage.setItem('it-toolbox-store:1000', JSON.stringify({
+        state: { favorites: ['json-formatter'], history: {}, recentTools: ['base64'] },
+        version: 1,
+      }))
+
+      resetUserState()
+      await useAppStore.persist.rehydrate()
+      expect(useAppStore.getState().favorites).toEqual(['json-formatter'])
+      expect(useAppStore.getState().recentTools).toEqual(['base64'])
+
+      await vi.advanceTimersByTimeAsync(300)
+      const stored = JSON.parse(localStorage.getItem('it-toolbox-store:1000') || '{}')
+      expect(stored.state.favorites).toEqual(['json-formatter'])
+      expect(stored.state.recentTools).toEqual(['base64'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('切换用户前会把待写数据落盘到旧用户', () => {
+    vi.useFakeTimers()
+    try {
+      setScopedUserId('1001')
+      useAppStore.setState({ favorites: ['json-formatter'] })
+      setScopedUserId('1002')
+
+      const stored = JSON.parse(localStorage.getItem('it-toolbox-store:1001') || '{}')
+      expect(stored.state.favorites).toEqual(['json-formatter'])
+      expect(localStorage.getItem('it-toolbox-store:1002')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

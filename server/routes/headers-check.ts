@@ -99,7 +99,7 @@ headersCheckRoute.get('/', async (c) => {
 
   const allowLan = Boolean(c.env.config.allowLanTargets && c.env.session?.isAdmin)
 
-  const cacheKey = `cache:headers:${cleanUrl}`
+  const cacheKey = `cache:headers:${allowLan ? 'lan' : 'public'}:${cleanUrl}`
   try {
     const cached = await c.env.CACHE.get(cacheKey)
     if (cached) {

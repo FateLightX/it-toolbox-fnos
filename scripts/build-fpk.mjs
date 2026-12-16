@@ -6,7 +6,19 @@ import process from 'node:process'
 
 const root = process.cwd()
 const archInput = process.argv[2] || 'x86'
-const arch = archInput === 'arm' || archInput === 'arm64' || archInput === 'aarch64' ? 'arm' : 'x86'
+const archAliases = {
+  x86: 'x86',
+  x64: 'x86',
+  amd64: 'x86',
+  arm: 'arm',
+  arm64: 'arm',
+  aarch64: 'arm',
+}
+const arch = archAliases[archInput.toLowerCase()]
+if (!arch) {
+  console.error(`Unsupported architecture: ${archInput} (expected x86 or arm)`)
+  process.exit(1)
+}
 const platform = arch === 'arm' ? 'arm' : 'x86'
 const manifestPath = path.join(root, 'fnos', 'manifest')
 const manifest = fs.readFileSync(manifestPath, 'utf8')

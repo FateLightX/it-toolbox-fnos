@@ -25,7 +25,17 @@ proxyRoute.post('/', async (c) => {
     const fetchHeaders = new Headers()
     Object.entries(headers || {}).forEach(([key, value]) => {
       const lowerKey = key.toLowerCase()
-      if (!['host', 'content-length', 'transfer-encoding', 'connection'].includes(lowerKey)) {
+      const blocked = lowerKey.startsWith('proxy-') || [
+        'host',
+        'content-length',
+        'transfer-encoding',
+        'connection',
+        'upgrade',
+        'te',
+        'trailer',
+        'keep-alive',
+      ].includes(lowerKey)
+      if (!blocked) {
         fetchHeaders.set(key, value)
       }
     })

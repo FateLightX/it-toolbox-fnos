@@ -12,9 +12,10 @@ type ChatCompletionResponse = {
 }
 
 function candidateEndpoints(baseUrl: string): string[] {
-  const base = baseUrl.replace(/\/$/, '')
+  const base = baseUrl.replace(/\/+$/, '')
+  if (/\/chat\/completions$/i.test(base)) return [base]
   const endpoints = [`${base}/chat/completions`]
-  if (!base.endsWith('/v1')) endpoints.push(`${base}/v1/chat/completions`)
+  if (!/\/v1$/i.test(base)) endpoints.push(`${base}/v1/chat/completions`)
   return [...new Set(endpoints)]
 }
 
@@ -28,8 +29,11 @@ async function runAiModel(
     return { ok: false, error: 'AI 服务未配置，请在 fnOS 应用设置中填写 Base URL 和模型名' }
   }
 
+  const endpoints = candidateEndpoints(baseUrl)
   const failures: string[] = []
-  for (const endpoint of candidateEndpoints(baseUrl)) {
+  for (let index = 0; index < endpoints.length; index++) {
+    const endpoint = endpoints[index]
+    let response: Response
     try {
       const payload: Record<string, unknown> = {
         model,
@@ -41,26 +45,55 @@ async function runAiModel(
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
       if (apiKey) headers.Authorization = `Bearer ${apiKey}`
 
-      const response = await fetch(endpoint, {
+      response = await fetch(endpoint, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(timeoutSeconds * 1000),
       })
-      const data = await response.json() as ChatCompletionResponse
-      if (!response.ok) {
-        failures.push(`${response.status} ${String(data.error?.message || response.statusText)}`)
-        continue
-      }
-      const content = data.choices?.[0]?.message?.content
-      if (typeof content !== 'string' || !content.trim()) {
-        failures.push('返回内容为空')
-        continue
-      }
-      return { ok: true, value: content, model }
     } catch (error) {
-      failures.push((error as Error).message || '调用失败')
+      const err = error as Error
+      if (err.name === 'TimeoutError' || err.name === 'AbortError') {
+        return { ok: false, error: `AI 调用超时（${timeoutSeconds} 秒）` }
+      }
+      return { ok: false, error: `AI 服务连接失败：${err.message || '未知错误'}` }
     }
+
+    let text = ''
+    try {
+      text = await response.text()
+    } catch (error) {
+      const err = error as Error
+      if (err.name === 'TimeoutError' || err.name === 'AbortError') {
+        return { ok: false, error: `AI 调用超时（${timeoutSeconds} 秒）` }
+      }
+      return { ok: false, error: `读取 AI 响应失败：${err.message || '未知错误'}` }
+    }
+
+    let data: ChatCompletionResponse | null = null
+    if (text.trim()) {
+      try {
+        data = JSON.parse(text) as ChatCompletionResponse
+      } catch {
+        data = null
+      }
+    }
+
+    if (!response.ok) {
+      const upstream = String(data?.error?.message || text.trim().slice(0, 160) || response.statusText || '未知错误')
+      if ((response.status === 404 || response.status === 405) && index < endpoints.length - 1) {
+        failures.push(`${response.status} ${upstream}`)
+        continue
+      }
+      return { ok: false, error: `AI 调用失败：HTTP ${response.status} ${upstream}` }
+    }
+    if (!data) return { ok: false, error: 'AI 服务返回了非 JSON 响应' }
+
+    const content = data.choices?.[0]?.message?.content
+    if (typeof content !== 'string' || !content.trim()) {
+      return { ok: false, error: 'AI 服务返回内容为空' }
+    }
+    return { ok: true, value: content, model }
   }
 
   return { ok: false, error: `AI 调用失败（${failures.slice(0, 2).join('；')}）` }

@@ -40,6 +40,8 @@ const LIMITS = {
 }
 
 let scopedUserId = 'local'
+let persistenceSuspended = false
+let flushPendingState: (() => void) | null = null
 
 function scopedStorageKey(name: string): string {
   return `${name}:${scopedUserId}`
@@ -113,9 +115,10 @@ function createThrottledStorage(wait = 200): StateStorage {
       timer = null
     }
     if (!storage) return
-    for (const [key, value] of pending) storage.setItem(scopedStorageKey(key), value)
+    for (const [key, value] of pending) storage.setItem(key, value)
     pending.clear()
   }
+  flushPendingState = flush
 
   if (typeof window !== 'undefined') {
     window.addEventListener('pagehide', flush)
@@ -127,13 +130,15 @@ function createThrottledStorage(wait = 200): StateStorage {
   return {
     getItem: (name) => storage?.getItem(scopedStorageKey(name)) ?? null,
     setItem: (name, value) => {
-      pending.set(name, value)
+      if (persistenceSuspended) return
+      pending.set(scopedStorageKey(name), value)
       if (timer) return
       timer = setTimeout(flush, wait)
     },
     removeItem: (name) => {
-      pending.delete(name)
-      storage?.removeItem(scopedStorageKey(name))
+      const key = scopedStorageKey(name)
+      pending.delete(key)
+      storage?.removeItem(key)
     },
   }
 }
@@ -285,11 +290,18 @@ export const initThemeListener = () => {
 }
 
 export function setScopedUserId(uid: string): void {
+  // 先把上一用户尚未落盘的节流写入刷到旧 key，避免切换后串到新用户。
+  flushPendingState?.()
   scopedUserId = uid.replace(/[^a-zA-Z0-9_-]/g, '_') || 'local'
 }
 
 export function resetUserState(): void {
-  useAppStore.setState({ favorites: [], history: {}, recentTools: [] })
+  persistenceSuspended = true
+  try {
+    useAppStore.setState({ favorites: [], history: {}, recentTools: [] })
+  } finally {
+    persistenceSuspended = false
+  }
 }
 
 export const initTheme = () => {
