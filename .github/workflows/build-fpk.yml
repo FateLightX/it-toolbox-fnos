@@ -63,3 +63,75 @@ jobs:
             dist-fpk/*.fpk
             dist-fpk/SHA256SUMS
           if-no-files-found: error
+
+  release:
+    name: Publish Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^version[[:space:]]*=[[:space:]]*//p' fnos/manifest | head -n 1)"
+          [ -n "$VERSION" ] || { echo "缺少 fnos/manifest 版本号" >&2; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Download x86 package
+        uses: actions/download-artifact@v4
+        with:
+          name: it-toolbox-fpk-x86
+          path: release/x86
+
+      - name: Download ARM package
+        uses: actions/download-artifact@v4
+        with:
+          name: it-toolbox-fpk-arm
+          path: release/arm
+
+      - name: Collect release assets
+        run: |
+          set -euo pipefail
+          mkdir -p release/assets
+          cp release/x86/*.fpk release/arm/*.fpk release/assets/
+          cd release/assets
+          sha256sum *.fpk | sort > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          TITLE="IT Toolbox for fnOS $TAG"
+          NOTES_FILE="docs/releases/fnos-v${VERSION}.md"
+          if [ ! -f "$NOTES_FILE" ]; then
+            NOTES_FILE="CHANGELOG.md"
+          fi
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$TITLE" \
+              --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes-file "$NOTES_FILE"
+          fi
+
+          gh release upload "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber \
+            release/assets/*.fpk \
+            release/assets/SHA256SUMS
