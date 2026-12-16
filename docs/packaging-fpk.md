@@ -5,7 +5,7 @@
 - `it-toolbox-<version>-x86.fpk`
 - `it-toolbox-<version>-arm.fpk`
 
-每个架构包都内置对应架构的 Node.js 26.15.0 运行时、`libatomic.so.1` 和双入口配置，不需要安装 fnOS Node.js 依赖应用。
+每个架构包都内置对应架构的 Node.js 26.15.0 运行时、`libatomic.so.1` 和单个 `iframe` 桌面入口，应用内提供“在浏览器打开”按钮，不需要安装 fnOS Node.js 依赖应用。
 
 ## 本地构建
 

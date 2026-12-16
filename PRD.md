@@ -31,7 +31,7 @@
 
 - **本地优先**：128 个工具完全在浏览器端运行，输入内容不上传 NAS，更不依赖第三方网站。
 - **NAS 原生**：通过 fnOS 统一网关访问，复用 fnOS 登录态，桌面、飞牛 App、FN Connect 共用同一入口。
-- **双打开模式**：同一个 fpk 同时注册 fnOS 桌面窗口（`iframe`）和浏览器新标签页（`url`）两个入口，默认使用桌面窗口。
+- **单图标双打开**：桌面只保留一个 `iframe` 图标，应用顶栏“在浏览器打开”按钮提供外部浏览器能力。
 - **网络能力增强**：DNS、TLS 证书、安全响应头、API 调试等由 NAS 发起，能直接验证 NAS 所在网络和局域网服务。
 - **AI 可控**：不再依赖 Cloudflare Workers AI；管理员可配置 DeepSeek、OpenAI、Ollama 等 OpenAI 兼容服务，也可不启用。
 - **零额外端口**：只监听应用目录下的 Unix Socket，不向 NAS 外部暴露独立端口。
@@ -55,7 +55,7 @@
 5. 12 个 AI 工具改为可选的 OpenAI 兼容服务，未配置时给出清晰引导，不影响其他工具。
 6. 接入 fnOS 统一网关 `/app/it-toolbox`，使用 fnOS 登录态和用户 Header，以包用户身份运行，不申请 root。
 7. 保持上游代码可同步：fnOS 适配逻辑集中在少量文件和独立目录，不重写工具实现。
-8. 同一个 fpk 同时提供 `iframe` 和 `url` 两个入口，共用相同后端、网关、配置和用户数据；默认入口为 `iframe`。
+8. 桌面只注册一个 `iframe` 图标，并通过应用内“在浏览器打开”按钮提供外部打开能力，共用相同后端、网关、配置和用户数据。
 
 ### 3.2 非目标（v1.0）
 
@@ -88,7 +88,7 @@
 
 ### 5.1 P0：v1.0 必须交付
 
-- fnOS 原生 `.fpk` 包，统一网关入口 `/app/it-toolbox`，同一个包同时注册 `iframe` 与 `url` 两个入口。
+- fnOS 原生 `.fpk` 包，统一网关入口 `/app/it-toolbox`，单个 `iframe` 桌面图标并提供应用内浏览器打开。
 - 上游 148 个工具完整迁移，12 个分类数量与上游一致。
 - 128 个本地工具离线可用，无外部字体、CDN、埋点请求。
 - 8 个网络工具服务端实现与安全防护。
@@ -122,9 +122,8 @@
 | 需求 | 说明 | 优先级 |
 | --- | --- | --- |
 | 桌面入口（`iframe`） | 注册 `it-toolbox.main`，标题 `IT Toolbox`，`type=iframe`，`allUsers=true`，在 fnOS 桌面窗口内打开，作为默认入口 | P0 |
-| 外部入口（`url`） | 注册 `it-toolbox.browser`，标题 `IT Toolbox（浏览器）`，`type=url`，`allUsers=true`，在浏览器新标签页打开 | P0 |
-| 融合方式 | 同一个 fpk 包含两个入口；`desktop_applaunchname=it-toolbox.main`，应用卡片默认打开 `iframe` 入口 | P0 |
-| 兼容兜底 | 若目标 fnOS 版本只渲染一个桌面入口，再增加应用内“在浏览器打开”按钮；仍不可用时才构建双 fpk 变体 | P0（条件触发） |
+| 入口策略 | 只注册 `it-toolbox.main`（`type=iframe`）；顶栏提供“在浏览器打开”按钮，在浏览器新标签页打开同一地址 | P0 |
+| 兼容兜底 | 若 iframe 或弹窗权限受限，再评估 `type=url` 双变体；默认不注册第二个桌面图标 | P1 |
 | 统一网关 | `gatewayPrefix=/app/it-toolbox`，`gatewaySocket=app.sock`，`url=/app/it-toolbox` | P0 |
 | 登录态复用 | 通过网关访问，不在应用内重复实现登录页 | P0 |
 | 用户身份 | 服务端读取 `X-Trim-Userid`、`X-Trim-Username`、`X-Trim-Isadmin`，禁止信任客户端传入的 UID | P0 |
@@ -317,7 +316,7 @@ export LD_LIBRARY_PATH="${TRIM_APPDEST}/server/runtime/lib${LD_LIBRARY_PATH:+:${
 - 键盘可完成全局搜索、工具打开、表单输入和复制操作。
 - 保留焦点陷阱、ARIA 标签、可见焦点状态和明暗主题对比度。
 - 360px、768px、1280px 和 fnOS 桌面窗口尺寸下无横向溢出、按钮文字截断或内容遮挡。
-- 文件选择和下载在 `iframe` 与 `url` 两个入口中分别验证；`iframe` 受宿主限制时，用户可从外部入口获得完整浏览器能力。
+- 文件选择和下载在 `iframe` 入口与“在浏览器打开”后的标签页中分别验证；`iframe` 受宿主限制时，用户可用顶栏按钮切换到完整浏览器能力。
 
 ### 7.6 可观测性
 
@@ -468,7 +467,7 @@ checkport=false
 disable_authorization_path=true
 ```
 
-单包基线使用 `desktop_applaunchname=it-toolbox.main`；仅当多入口兼容测试失败、需要生成双变体兜底包时，才把 `url` 变体的默认入口改为 `it-toolbox.browser`。
+单包基线使用 `desktop_applaunchname=it-toolbox.main`；只注册一个入口，不生成第二个桌面图标。
 
 `platform` 由构建目标写入：x86_64 包为 `platform=x86`，ARM64 包为 `platform=arm`。不声明 `install_dep_apps`，Node 26.15.0 和 `libatomic.so.1` 随 fpk 内置。
 
@@ -490,7 +489,7 @@ disable_authorization_path=true
 {}
 ```
 
-`app/ui/config` 在同一个 fpk 中同时注册两个入口：
+`app/ui/config` 只注册唯一的桌面入口：
 
 ```json
 {
@@ -504,25 +503,15 @@ disable_authorization_path=true
       "gatewaySocket": "app.sock",
       "url": "/app/it-toolbox",
       "allUsers": true
-    },
-    "it-toolbox.browser": {
-      "title": "IT Toolbox",
-      "icon": "images/icon_{0}.png",
-      "type": "url",
-      "protocol": "",
-      "gatewayPrefix": "/app/it-toolbox",
-      "gatewaySocket": "app.sock",
-      "url": "/app/it-toolbox",
-      "allUsers": true
     }
   }
 }
 ```
 
 - `manifest.desktop_applaunchname=it-toolbox.main`，应用卡片默认打开桌面窗口入口。
-- `it-toolbox.browser` 作为外部入口，目标 fnOS 版本支持多入口时显示为浏览器新标签页入口。
-- 两个入口共用同一个 `gatewayPrefix` 和 `gatewaySocket`，不需要额外端口或第二套服务。
-- 如果目标 fnOS 版本只显示默认入口，则在应用顶栏增加“在浏览器打开”按钮，直接打开同一个 `/app/it-toolbox` 地址；该按钮需要真机验证 iframe 的弹窗权限。
+- 只保留 `it-toolbox.main`，fnOS 桌面只显示一个 `IT Toolbox` 图标。
+- 外部打开使用应用顶栏“在浏览器打开”按钮，直接打开同一个 `/app/it-toolbox` 地址；该按钮需要真机验证 iframe 的弹窗权限。
+- 所有访问方式共用同一个 `gatewayPrefix` 和 `gatewaySocket`，不需要额外端口或第二套服务。
 
 版本策略：
 
@@ -542,8 +531,8 @@ disable_authorization_path=true
 5. 按目标架构下载并校验官方 Node.js 26.15.0（x86_64 或 ARM64）及 Debian `libatomic.so.1`，放入 `fnos/app/server/runtime/`，同时写入 Node LICENSE 和 libatomic 许可文件。
 6. 将前端 `dist/` 复制到 `fnos/app/www/`，检查 fpk 目录内无 symlink。
 7. 校验 manifest、`config/*.json`、图标尺寸、Socket 配置、网关前缀、Node 26 版本、`libatomic` 和 `platform` 字段。
-8. 生成包含 `iframe` 与 `url` 两个入口的 fnpack 目录；本地调试使用 `--nosign`，正式发布使用开发者证书签名。
-9. 分别产出 `it-toolbox-<version>-x86.fpk`、`it-toolbox-<version>-arm.fpk`、`SHA256SUMS` 和 `release-notes.md`；仅在多入口兼容测试失败时追加双变体兜底包。
+8. 生成包含唯一 `iframe` 入口和应用内“在浏览器打开”能力的 fnpack 目录；本地调试使用 `--nosign`，正式发布使用开发者证书签名。
+9. 分别产出 `it-toolbox-<version>-x86.fpk`、`it-toolbox-<version>-arm.fpk`、`SHA256SUMS` 和 `release-notes.md`；仅在应用内浏览器打开权限测试失败时追加 `type=url` 兜底包。
 
 CI 要求：
 
@@ -557,9 +546,8 @@ CI 要求：
 
 - 在 fnOS `>= 1.1.3100` 的 x86_64 和 ARM64 设备上均可通过应用中心安装对应架构的 `.fpk`。
 - 安装后内置运行时执行 `node --version` 必须返回 `v26.15.0`，启动不依赖 fnOS 的 `nodejs_v22` / `nodejs_v24`。
-- 安装单个 fpk 后，应用卡片显示 `IT Toolbox`，点击后在 fnOS 桌面窗口内打开 `/app/it-toolbox`，页面无 404、白屏或资源加载错误。
-- 目标 fnOS 版本支持多入口时，外部入口在浏览器新标签页打开 `/app/it-toolbox`，页面无 404、白屏或资源加载错误。
-- 目标 fnOS 版本只显示一个入口时，“在浏览器打开”按钮可打开同一地址；该兜底行为在真机测试记录中明确标注。
+- 安装单个 fpk 后，桌面只显示一个 `IT Toolbox` 图标，点击后在 fnOS 桌面窗口内打开 `/app/it-toolbox`，页面无 404、白屏或资源加载错误。
+- 顶栏“在浏览器打开”按钮可在浏览器新标签页打开 `/app/it-toolbox`，页面无 404、白屏或资源加载错误。
 - 应用运行在 `ittoolbox` 包用户下，不监听 TCP 端口，只存在 `${TRIM_APPDEST}/app.sock`。
 - 未携带 `X-Trim-Userid` 访问受保护 API 返回 401；通过统一网关访问正常。
 
@@ -605,7 +593,7 @@ CI 要求：
 | 服务端集成测试 | 全部 `/api/*` 路由 | 正常响应、参数错误、超时、上游 5xx、无 Header 401、普通用户 403；内置 Node 26 启动 |
 | 浏览器 e2e | 子路径部署、搜索、分类、本地工具、收藏历史 | `/app/it-toolbox/` 下无 404；本地工具零外联；AI 未配置状态 |
 | 安全测试 | 代理、Headers、SSL、DNS 重绑定 | 内网/回环/元数据拒绝、管理员模式边界、Header 注入、路径穿越 |
-| 兼容测试 | fnOS 桌面、飞牛 App、Chrome/Safari/Firefox | 单包双入口、`iframe` 桌面窗口、`url` 新标签页、文件选择、下载、移动端布局 |
+| 兼容测试 | fnOS 桌面、飞牛 App、Chrome/Safari/Firefox | 单图标 `iframe`、应用内浏览器打开、文件选择、下载、移动端布局 |
 | 真机生命周期 | 安装、启动、停止、配置、升级、卸载 | 幂等、失败回滚、日志轮转、数据保留 |
 
 ## 11. 里程碑
@@ -613,11 +601,11 @@ CI 要求：
 | 阶段 | 交付物 | 完成标准 |
 | --- | --- | --- |
 | M0 基线冻结 | 上游 fork、PRD、安全边界、版本策略 | 仓库可构建上游前端，确定适配清单 |
-| M1 fnOS 骨架 | `fnos/` 包目录、内置 Node 26 运行时、统一网关、静态资源子路径、单包双入口骨架 | 本机与 fnOS 真机可通过两种方式打开首页，运行时为 Node 26.15.0 |
+| M1 fnOS 骨架 | `fnos/` 包目录、内置 Node 26 运行时、统一网关、静态资源子路径、单入口 iframe 骨架 | 本机与 fnOS 真机可通过单图标或应用内按钮打开首页，运行时为 Node 26.15.0 |
 | M2 工具完整迁移 | 148 个工具、搜索、主题、语言、用户命名空间 | 128 个本地工具离线通过 |
 | M3 网络与安全 | 8 个网络工具、SSRF、LAN 模式、缓存、限流 | 安全用例与网络工具验收通过 |
 | M4 AI 与配置 | 12 个 AI 工具、OpenAI 兼容配置、热加载 | 未配置和已配置两种路径均通过 |
-| M5 打包发布 | 生命周期、CI、x86/ARM 单包双入口签名包、Node 26 运行时校验、文档、双架构真机报告 | 可发布 signed `.fpk` 和完整测试记录 |
+| M5 打包发布 | 生命周期、CI、x86/ARM 单入口 iframe 签名包、Node 26 运行时校验、文档、双架构真机报告 | 可发布 signed `.fpk` 和完整测试记录 |
 
 ## 12. 风险与应对
 
@@ -630,8 +618,8 @@ CI 要求：
 | 局域网模式扩大攻击面 | 普通用户探测内网 | 默认关闭；服务端按会话管理员身份校验；云元数据永久封禁；DNS 重绑定防护 |
 | 内置 Node 26 运行时或 `libatomic` 缺失 | 应用启动失败 | 安装和启动时校验 `v26.15.0` 与 `LD_LIBRARY_PATH`；CI 校验二进制、许可文件和依赖库；x86/ARM 真机测试 |
 | fnpack 版本或版本号差异 | 安装失败或同版本跳过 | CI 固定 fnpack 版本；版本号严格递增；x86/ARM 分别打包并真机验证 |
-| 目标 fnOS 只渲染一个桌面入口 | 外部入口不可直接点击 | 单包保留双入口配置；优先增加应用内“在浏览器打开”按钮，仍不可用时构建双变体兜底 |
-| `iframe` 限制文件下载或选择 | 图片/文件类工具体验下降 | 提供 `url` 外部入口作为完整浏览器能力入口，并在真机分别验证 |
+| iframe 弹窗权限阻止外部打开 | 应用内按钮可能无法打开新标签页 | 真机验证 `window.open`；仍不可用时才追加 `type=url` 备用变体 |
+| `iframe` 限制文件下载或选择 | 图片/文件类工具体验下降 | 使用应用内“在浏览器打开”按钮获得完整浏览器能力，并在真机分别验证 |
 | 本地存储跨用户串数据 | 用户看到他人的收藏/历史 | localStorage 按 fnOS UID 命名空间隔离 |
 
 ## 13. 待确认项（不阻塞开发）

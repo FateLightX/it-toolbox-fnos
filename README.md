@@ -8,7 +8,7 @@
 - 128 个纯本地工具可离线使用，不向外网上传输入。
 - 8 个网络工具由 NAS 发起请求：IP、DNS、WHOIS、SSL、安全头、汇率、API Playground、JSON-RPC。
 - 12 个 AI 工具支持 DeepSeek、OpenAI、Ollama 等 OpenAI 兼容服务。
-- 同一个 fpk 注册 `iframe` 和 `url` 两个入口，默认在 fnOS 桌面窗口内打开。
+- 桌面只注册一个 `iframe` 图标，应用顶栏提供“在浏览器打开”按钮，避免桌面出现重复图标。
 - 统一网关 `/app/it-toolbox`，不暴露独立 TCP 端口，以 `ittoolbox` 包用户运行。
 - Node.js 26.15.0 和 `libatomic.so.1` 随包内置，不依赖 fnOS 的 `nodejs_v22` / `nodejs_v24`。
 
